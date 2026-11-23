@@ -126,6 +126,20 @@ export function Loading() {
   );
 }
 
+/** Данные не загрузились (бэкенд перезапускается, сеть) — сообщение и повтор вместо вечной загрузки */
+export function LoadError({ text, onRetry, action }: { text?: string; onRetry?: () => void; action?: React.ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-red-200 bg-red-50 px-6 py-10 text-center text-red-800">
+      <p className="font-semibold">Не удалось загрузить данные</p>
+      {text && <p className="mt-1 whitespace-pre-line text-sm text-red-700/80">{text}</p>}
+      <div className="mt-5 flex flex-wrap justify-center gap-2">
+        {onRetry && <Button onClick={onRetry}>Повторить</Button>}
+        {action}
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ модальные окна */
 
 export function Modal({ open, onClose, title, children, footer, wide }: {

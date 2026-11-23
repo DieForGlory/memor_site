@@ -18,14 +18,14 @@ from tests.conftest import ADMIN, HEADERS
 REAL_NOW = security._now
 
 
-def admin_id() -> int:
+def admin_user() -> User:
     with SessionLocal() as db:
-        return db.scalar(select(User.id).where(User.email == ADMIN["email"]))
+        return db.scalar(select(User).where(User.email == ADMIN["email"]))
 
 
 def token_at(monkeypatch, moment: datetime, started: datetime | None = None) -> str:
     monkeypatch.setattr(security, "_now", lambda: moment)
-    token, _ = security.create_token(admin_id(), started)
+    token, _ = security.create_token(admin_user(), started)
     monkeypatch.setattr(security, "_now", REAL_NOW)
     return token
 
@@ -86,7 +86,7 @@ def test_session_ends_after_absolute_limit(client, monkeypatch):
 
 
 def test_token_without_issue_and_login_time_is_rejected(client):
-    old = jwt.encode({"sub": str(admin_id()), "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+    old = jwt.encode({"sub": str(admin_user().id), "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
                      get_settings().secret_key, algorithm="HS256")
     client.cookies.set(security.COOKIE_NAME, old)
     assert client.get("/api/auth/me").status_code == 401

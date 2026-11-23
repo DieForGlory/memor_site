@@ -5,12 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ArrowLeft } from "@/components/icons";
-import { api, type I18n } from "@/lib/admin-api";
+import { api, ApiError, type I18n } from "@/lib/admin-api";
 
 import { I18nField } from "./I18nField";
 import { MapPicker } from "./MapPicker";
 import { type AdminPhoto, PhotoManager } from "./PhotoManager";
-import { Button, Card, Field, inputCls, Loading, Toggle, useConfirm, useToast } from "./ui";
+import { Button, Card, EmptyState, Field, inputCls, Loading, LoadError, Toggle, useConfirm, useToast } from "./ui";
 
 interface Project {
   id?: number;
@@ -61,8 +61,12 @@ export function ProjectEditor({ id }: { id?: number }) {
   const [services, setServices] = useState<Option[]>([]);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  // Ошибка загрузки объекта: 404 — «не найден», остальное — с повтором
+  const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setLoadError(null);
     Promise.all([api<Option[]>("/api/admin/types"), api<Option[]>("/api/admin/cities"), api<Option[]>("/api/admin/services")])
       .then(([t, c, s]) => {
         setTypes(t);
@@ -70,8 +74,12 @@ export function ProjectEditor({ id }: { id?: number }) {
         setServices(s);
       })
       .catch((e) => toast(e.message, "error"));
-    if (id) api<Project>(`/api/admin/projects/${id}`).then(setP).catch((e) => toast(e.message, "error"));
-  }, [id, toast]);
+    if (id) {
+      api<Project>(`/api/admin/projects/${id}`)
+        .then(setP)
+        .catch((e) => setLoadError({ status: e instanceof ApiError ? e.status : 0, message: (e as Error).message }));
+    }
+  }, [id, toast, attempt]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -80,7 +88,16 @@ export function ProjectEditor({ id }: { id?: number }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  if (!p) return <Loading />;
+  if (!p) {
+    if (loadError?.status === 404) {
+      return (
+        <EmptyState text="Объект не найден: возможно, его удалили."
+                    action={<Link href="/admin/projects" className="font-semibold text-brand-700 hover:underline">Все объекты</Link>} />
+      );
+    }
+    if (loadError) return <LoadError text={loadError.message} onRetry={() => setAttempt((n) => n + 1)} />;
+    return <Loading />;
+  }
 
   const set = <K extends keyof Project>(key: K, value: Project[K]) => {
     setP((prev) => (prev ? { ...prev, [key]: value } : prev));

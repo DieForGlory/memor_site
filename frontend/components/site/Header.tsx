@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Close, Menu, Phone } from "@/components/icons";
 import { Logo } from "@/components/Logo";
 import { LANG_LABELS, LANGS, telHref } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
+
+import { onLeadClick } from "./lead-link";
 
 interface Props {
   lang: Lang;
@@ -18,6 +20,7 @@ interface Props {
 
 export function Header({ lang, nav, ctaLabel, phone }: Props) {
   const pathname = usePathname();
+  const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   // Шапка прозрачная только поверх первого экрана главной и страницы объекта.
@@ -41,9 +44,16 @@ export function Header({ lang, nav, ctaLabel, phone }: Props) {
 
   const solid = scrolled || !overlay || open;
   const switchTo = (target: Lang) => pathname.replace(/^\/[a-z]{2}(?=\/|$)/, `/${target}`);
-  const rememberLang = (target: Lang) => {
+  // Переключение языка сохраняет параметры адреса (фильтры каталога ?sector=…). Они меняются без смены
+  // pathname, поэтому берём их из адресной строки в момент клика, а не из состояния.
+  const goToLang = (e: React.MouseEvent<HTMLAnchorElement>, target: Lang) => {
     document.cookie = `lang=${target}; path=/; max-age=31536000; samesite=lax`;
+    const { search, hash } = window.location;
+    if (!search && !hash) return;
+    e.preventDefault();
+    router.push(`${switchTo(target)}${search}${hash}`);
   };
+  const goToLead = (e: React.MouseEvent<HTMLAnchorElement>) => onLeadClick(e, lang, router.push);
 
   return (
     <header
@@ -79,7 +89,7 @@ export function Header({ lang, nav, ctaLabel, phone }: Props) {
               <Link
                 key={l}
                 href={switchTo(l)}
-                onClick={() => rememberLang(l)}
+                onClick={(e) => goToLang(e, l)}
                 hrefLang={l}
                 aria-current={l === lang ? "true" : undefined}
                 className={`rounded-full px-2.5 py-1.5 text-xs font-semibold tracking-wider transition-colors ${
@@ -96,7 +106,7 @@ export function Header({ lang, nav, ctaLabel, phone }: Props) {
               {phone}
             </a>
           )}
-          <a href="#lead" className="btn-primary hidden !px-5 !py-2.5 text-sm md:inline-flex">
+          <a href="#lead" onClick={goToLead} className="btn-primary hidden !px-5 !py-2.5 text-sm md:inline-flex">
             {ctaLabel}
           </a>
           <button
@@ -123,7 +133,7 @@ export function Header({ lang, nav, ctaLabel, phone }: Props) {
           </nav>
           <div className="mt-8 flex gap-2">
             {LANGS.map((l) => (
-              <Link key={l} href={switchTo(l)} onClick={() => rememberLang(l)}
+              <Link key={l} href={switchTo(l)} onClick={(e) => goToLang(e, l)}
                     className={`chip ${l === lang ? "border-white bg-white text-ink" : "border-white/20 text-white"}`}>
                 {LANG_LABELS[l]}
               </Link>
@@ -134,7 +144,7 @@ export function Header({ lang, nav, ctaLabel, phone }: Props) {
               <Phone className="text-brand" /> {phone}
             </a>
           )}
-          <a href="#lead" onClick={() => setOpen(false)} className="btn-primary mt-8 w-full">
+          <a href="#lead" onClick={(e) => { setOpen(false); goToLead(e); }} className="btn-primary mt-8 w-full">
             {ctaLabel}
           </a>
         </div>

@@ -41,7 +41,11 @@ def open_image(data: bytes) -> Image.Image:
         im.load()
     except Exception as exc:  # Pillow бросает разные исключения на битые файлы
         raise ImageError("Файл не является изображением") from exc
-    return _flatten(ImageOps.exif_transpose(im))
+    # Битый EXIF и экзотические режимы (16-бит, float) тоже должны давать понятную ошибку, а не 500.
+    try:
+        return _flatten(ImageOps.exif_transpose(im))
+    except Exception as exc:
+        raise ImageError("Не удалось обработать изображение") from exc
 
 
 def save_image(data: bytes, subdir: str, *, transform: Transform | None = None, variant: str = "") -> dict:

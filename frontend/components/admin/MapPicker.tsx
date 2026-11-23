@@ -69,7 +69,13 @@ export function MapPicker({ lat, lng, onChange }: Props) {
 
   // Если координаты ввели руками — переносим метку.
   useEffect(() => {
-    if (!placeRef.current || lat == null || lng == null) return;
+    if (!placeRef.current) return;
+    // Координаты стёрли — убираем и метку, чтобы карта не показывала точку, которой больше нет
+    if (lat == null || lng == null) {
+      marker.current?.remove();
+      marker.current = null;
+      return;
+    }
     const cur = marker.current?.getLatLng();
     if (!cur || Math.abs(cur.lat - lat) > 1e-6 || Math.abs(cur.lng - lng) > 1e-6) {
       placeRef.current(lat, lng);

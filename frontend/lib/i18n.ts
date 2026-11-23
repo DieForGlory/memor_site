@@ -194,6 +194,11 @@ const ru = {
     title: "Страница не найдена",
     text: "Возможно, она была перемещена или удалена.",
   },
+  error: {
+    title: "Не удалось загрузить страницу",
+    text: "Сервер временно не отвечает. Попробуйте ещё раз через минуту или позвоните нам.",
+    retry: "Попробовать снова",
+  },
 };
 
 export type Dict = typeof ru;
@@ -384,6 +389,11 @@ const uz: Dict = {
     title: "Sahifa topilmadi",
     text: "Ehtimol, u ko'chirilgan yoki o'chirilgan.",
   },
+  error: {
+    title: "Sahifani yuklab bo'lmadi",
+    text: "Server vaqtincha javob bermayapti. Bir daqiqadan so'ng qayta urinib ko'ring yoki bizga qo'ng'iroq qiling.",
+    retry: "Qayta urinish",
+  },
 };
 
 const en: Dict = {
@@ -572,6 +582,11 @@ const en: Dict = {
     title: "Page not found",
     text: "It may have been moved or deleted.",
   },
+  error: {
+    title: "The page could not be loaded",
+    text: "The server is not responding right now. Please try again in a minute or give us a call.",
+    retry: "Try again",
+  },
 };
 
 const DICTS: Record<Lang, Dict> = { ru, uz, en };
@@ -588,7 +603,10 @@ const PREPARED: Partial<Record<Lang, Dict>> = {};
 
 /** Словарь интерфейса; строки уже прошли типограф (неразрывные пробелы). */
 export function getDict(lang: Lang): Dict {
-  return (PREPARED[lang] ??= typoDeep(DICTS[lang] ?? ru, lang));
+  // Страницы передают сегмент адреса как есть (generateMetadata срабатывает и для «/xx.y/…»):
+  // кэшируем только по настоящим языкам, иначе каждый выдуманный адрес оставлял бы в памяти копию словаря.
+  const key = isLang(lang) ? lang : DEFAULT_LANG;
+  return (PREPARED[key] ??= typoDeep(DICTS[key], key));
 }
 
 export function href(lang: Lang, path = ""): string {

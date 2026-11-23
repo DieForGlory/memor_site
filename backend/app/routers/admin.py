@@ -5,7 +5,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 
 from email_validator import EmailNotValidError, validate_email
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator
 from sqlalchemy import func, or_, select
@@ -44,7 +44,7 @@ from ..schemas import (
     TestChannelIn,
     UserIn,
 )
-from ..security import current_user, hash_password, require_admin_header
+from ..security import current_user, hash_password, require_admin_header, set_session_cookie
 from ..site_settings import IntegrationSettings, SiteSettingsIn
 
 router = APIRouter(
@@ -95,8 +95,10 @@ def unique_slug(db: Session, model, wanted: str, fallback_title: dict, own_id: i
         slug, n = f"{base[:limit - len(suffix)].rstrip('-')}{suffix}", n + 1
 
 
-async def read_upload(file: UploadFile) -> bytes:
-    data = await file.read(MAX_BYTES + 1)
+def read_upload(file: UploadFile) -> bytes:
+    # Синхронно: загрузчики ниже — обычные def, FastAPI выполняет их в пуле потоков,
+    # поэтому Pillow (декодирование, ресайз, WebP) не блокирует цикл событий и сайт не замирает.
+    data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "Файл больше 30 МБ")
     return data
@@ -303,7 +305,7 @@ def reorder_projects(payload: ReorderIn, db: Session = Depends(get_db)):
 
 
 @router.post("/projects/{project_id}/photos", status_code=201)
-async def upload_photos(
+def upload_photos(
     project_id: int,
     files: list[UploadFile] = File(...),
     stage: str = Form(""),
@@ -316,7 +318,7 @@ async def upload_photos(
     errors = []
     for f in files:
         try:
-            stored = save_image(await read_upload(f), f"projects/{p.id}")
+            stored = save_image(read_upload(f), f"projects/{p.id}")
         except (ImageError, HTTPException) as exc:
             errors.append(f"{f.filename}: {getattr(exc, 'detail', exc)}")
             continue
@@ -439,9 +441,9 @@ def register_crud(path: str, model, schema, *, image: bool = False, slug: bool =
     router.add_api_route(f"{path}/{{item_id}}", delete_item, methods=["DELETE"], name=f"{name}_delete")
 
     if image:
-        async def upload_image(item_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)):
+        def upload_image(item_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)):
             obj = get_or_404(db, model, item_id)
-            stored = store_upload(await read_upload(file), image_dir)
+            stored = store_upload(read_upload(file), image_dir)
             old = obj.image
             obj.image = stored["image"]
             db.commit()
@@ -769,7 +771,8 @@ def create_user(payload: UserIn, db: Session = Depends(get_db)):
 
 
 @router.put("/users/{user_id}")
-def update_user(user_id: int, payload: UserIn, me: User = Depends(current_user), db: Session = Depends(get_db)):
+def update_user(user_id: int, payload: UserIn, response: Response, me: User = Depends(current_user),
+                db: Session = Depends(get_db)):
     u = get_or_404(db, User, user_id)
     clash = db.scalar(select(User).where(func.lower(User.email) == payload.email.lower(), User.id != u.id))
     if clash:
@@ -778,8 +781,11 @@ def update_user(user_id: int, payload: UserIn, me: User = Depends(current_user),
         raise HTTPException(400, "Нельзя отключить свою учётную запись")
     u.email, u.name, u.is_active = payload.email.lower(), payload.name, payload.is_active
     if payload.password:
+        # Новый пароль закрывает все сессии этого пользователя (см. security.password_fingerprint)
         u.password_hash = hash_password(payload.password)
     db.commit()
+    if payload.password and u.id == me.id:
+        set_session_cookie(response, u)  # себя из админки не выкидываем
     return user_out(u)
 
 

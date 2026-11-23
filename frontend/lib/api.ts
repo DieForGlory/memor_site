@@ -13,7 +13,8 @@ async function get<T>(path: string, lang?: Lang): Promise<T> {
   const url = new URL(`/api/public${path}`, BACKEND);
   if (lang) url.searchParams.set("lang", lang);
   // Контент правится в админке — всегда берём свежие данные с бэкенда.
-  const res = await fetch(url, { cache: "no-store" });
+  // Таймаут: зависший бэкенд не должен подвешивать отрисовку страниц — лучше показать страницу ошибки.
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
   if (res.status === 404) notFound();
   if (!res.ok) throw new Error(`API ${url.pathname} ответил ${res.status}`);
   return res.json() as Promise<T>;

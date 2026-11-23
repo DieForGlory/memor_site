@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CHANNEL_LABELS, type Lead, LEAD_KINDS, LEAD_STATUSES, statusMeta } from "@/components/admin/leads";
 import { Badge, Button, EmptyState, Field, inputCls, Loading, Modal, PageTitle, useConfirm, useToast } from "@/components/admin/ui";
@@ -19,6 +19,10 @@ const PER_PAGE = 25;
 export default function LeadsPage() {
   const [filters, setFilters] = useState({ status: "", kind: "", q: "", page: 1 });
   const [data, setData] = useState<Page | null>(null);
+  // Фильтры из адреса (?status=new с дашборда) читаются до первой загрузки — без лишнего запроса без фильтра
+  const [ready, setReady] = useState(false);
+  // Номер последнего запроса: ответ на устаревший запрос (быстрый ввод в поиске, смена фильтра) не перезапишет свежий
+  const requestSeq = useRef(0);
   const [open, setOpen] = useState<Lead | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,17 +42,20 @@ export default function LeadsPage() {
   );
 
   const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
     try {
-      setData(await api<Page>(`/api/admin/leads?${query({ page: String(filters.page), per_page: String(PER_PAGE) })}`));
+      const page = await api<Page>(`/api/admin/leads?${query({ page: String(filters.page), per_page: String(PER_PAGE) })}`);
+      if (seq === requestSeq.current) setData(page);
     } catch (e) {
-      toast((e as Error).message, "error");
+      if (seq === requestSeq.current) toast((e as Error).message, "error");
     }
   }, [query, filters.page, toast]);
 
   useEffect(() => {
+    if (!ready) return;
     const t = window.setTimeout(load, filters.q ? 300 : 0);
     return () => window.clearTimeout(t);
-  }, [load, filters.q]);
+  }, [load, filters.q, ready]);
 
   // Ссылка вида /admin/leads?open=12 (с дашборда) сразу открывает заявку.
   useEffect(() => {
@@ -56,6 +63,7 @@ export default function LeadsPage() {
     const id = params.get("open");
     const status = params.get("status");
     if (status) setFilters((f) => ({ ...f, status }));
+    setReady(true);
     if (id) api<Lead>(`/api/admin/leads/${id}`).then(openLead).catch(() => {});
   }, []);
 

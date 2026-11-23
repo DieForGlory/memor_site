@@ -34,6 +34,9 @@ class CatalogError(RuntimeError):
 
 
 _lock = threading.Lock()
+# Обновление каталога — в один поток: остальные запросы в это время получают прежний снимок,
+# а не идут в CRM каждый сам (иначе при медленной CRM забивается пул потоков и встают заявки).
+_fetch_lock = threading.Lock()
 _cache: dict = {"key": None, "at": 0.0, "data": None, "error": "", "error_at": 0.0}
 
 
@@ -107,7 +110,7 @@ def _all_units(cfg: IntegrationSettings) -> list:
     while page <= MAX_PAGES:
         data = _get(cfg, UNITS_PATH, {"page": page, "page_size": PAGE_SIZE})
         rows += _results(data)
-        if page >= int(data.get("pages") or 1):
+        if not isinstance(data, dict) or page >= int(data.get("pages") or 1):
             return rows
         page += 1
     return rows
@@ -244,20 +247,35 @@ def get_catalog(cfg: IntegrationSettings, *, force: bool = False) -> dict:
             if cached is not None:
                 return cached
             raise CatalogError(_cache["error"])
+    # Устаревший снимок есть, а каталог уже обновляет другой поток — отдаём снимок, не ждём.
+    if not _fetch_lock.acquire(blocking=force or cached is None):
+        return cached
     try:
-        data = _fetch(cfg)
-    except CatalogError as exc:
-        log.warning("Каталог CRM: %s", exc)
-        with _lock:
-            _cache.update(key=key, error=str(exc), error_at=now)
-            if not same:
-                _cache.update(data=None, at=0.0)
-        if cached is not None and not force:
-            return cached
-        raise
+        if not force:
+            with _lock:
+                if _cache["key"] == key and _cache["data"] is not None and time.time() - _cache["at"] < TTL:
+                    return _cache["data"]  # обновил поток, который держал блокировку до нас
+        try:
+            data = _fetch(cfg)
+        except CatalogError as exc:
+            error = str(exc)
+        except Exception:  # неожиданный формат ответа CRM не должен ронять сайт и терять заявки
+            log.exception("Каталог CRM: неожиданный ответ")
+            error = "CRM вернула данные в неожиданном формате."
+        else:
+            with _lock:
+                _cache.update(key=key, at=now, data=data, error="", error_at=0.0)
+            return data
+    finally:
+        _fetch_lock.release()
+    log.warning("Каталог CRM: %s", error)
     with _lock:
-        _cache.update(key=key, at=now, data=data, error="", error_at=0.0)
-    return data
+        _cache.update(key=key, error=error, error_at=now)
+        if not same:
+            _cache.update(data=None, at=0.0)
+    if cached is not None and not force:
+        return cached
+    raise CatalogError(error)
 
 
 def summary(project: dict) -> dict:

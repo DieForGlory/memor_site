@@ -162,7 +162,8 @@ def ensure_env_file() -> None:
 def wipe(db) -> None:
     for model in (HeroSlide, ProjectPhoto, Project, Service, Equipment, Advantage, Document, City, ProjectType):
         db.execute(delete(model))
-    db.execute(delete(Setting))
+    # Только тексты сайта: настройки интеграций (токены, ключ CRM, вебхук) переживают перезаливку контента
+    db.execute(delete(Setting).where(Setting.key == "site"))
     db.commit()
     media = get_settings().media_dir
     for sub in MEDIA_SUBDIRS:
@@ -192,7 +193,8 @@ def seed(reset: bool = False, deck_path: str | None = None) -> None:
             print(f"Администратор: {settings.admin_email} (пароль — ADMIN_PASSWORD в backend/.env)")
 
         site_settings.save(db, "site", site_settings.SiteSettings.model_validate(data.SITE))
-        site_settings.save(db, "integrations", site_settings.IntegrationSettings())
+        if db.get(Setting, "integrations") is None:
+            site_settings.save(db, "integrations", site_settings.IntegrationSettings())
 
         cities = {slug: City(slug=slug, title=title, order=i) for i, (slug, title) in enumerate(data.CITIES)}
         types = {slug: ProjectType(slug=slug, title=title, order=i) for i, (slug, title) in enumerate(data.TYPES)}

@@ -5,8 +5,16 @@ import type { Lang, RealtyType } from "./types";
 
 type T = Dict["realty"];
 
-const LOCALES: Record<Lang, string> = { ru: "ru-RU", uz: "uz-UZ", en: "en-US" };
 const NBSP = " ";
+
+// Разряды и дробная часть: «121 000 000», «45,5» (ru, uz) и «121,000,000», «45.5» (en). Вручную, а не через Intl:
+// узбекская локаль в браузерах бывает неполной, и числа в браузере расходились бы с серверной разметкой
+// (ошибка гидрации в списке квартир).
+const SEPARATORS: Record<Lang, { group: string; decimal: string }> = {
+  ru: { group: NBSP, decimal: "," },
+  uz: { group: NBSP, decimal: "," },
+  en: { group: ",", decimal: "." },
+};
 
 /** Подстановка {name} в шаблон из словаря */
 export function fill(template: string, vars: Record<string, string | number>): string {
@@ -18,10 +26,13 @@ function currencyLabel(t: T, currency: string): string {
 }
 
 function number(value: number, lang: Lang, digits = 0): string {
-  // Узбекская локаль в браузерах бывает неполной — разряды всё равно отбиваем пробелом
-  return new Intl.NumberFormat(LOCALES[lang], { maximumFractionDigits: digits })
-    .format(value)
-    .replace(/[\s ]/g, NBSP);
+  const { group, decimal } = SEPARATORS[lang] ?? SEPARATORS.ru;
+  // Как maximumFractionDigits: округляем и убираем незначащие нули дробной части
+  const [int, frac = ""] = Math.abs(value).toFixed(digits).split(".");
+  const fraction = frac.replace(/0+$/, "");
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  const sign = value < 0 && (Number(int) > 0 || fraction) ? "-" : "";
+  return `${sign}${grouped}${fraction ? decimal + fraction : ""}`;
 }
 
 /** Полная цена: «121 000 000 сум», «$ 85 000» */

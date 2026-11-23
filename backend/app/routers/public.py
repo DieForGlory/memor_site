@@ -1,4 +1,6 @@
 """Публичное API для сайта. Язык выбирается параметром ?lang=ru|uz|en."""
+from datetime import date
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -85,12 +87,19 @@ def home(lang: str = Lang, db: Session = Depends(get_db)):
         },
         "equipment": [ser.equipment(e, lang) for e in _published(db, Equipment)],
         "advantages": [ser.advantage(a, lang) for a in db.scalars(select(Advantage).order_by(Advantage.order)).all()],
-        "documents": [ser.document(d, lang) for d in _published(db, Document)],
+        "documents": [ser.document(d, lang) for d in _valid_documents(db)],
     }
 
 
 def _published(db: Session, model):
     return db.scalars(select(model).where(model.is_published.is_(True)).order_by(model.order, model.id)).all()
+
+
+def _valid_documents(db: Session) -> list[Document]:
+    """Опубликованные документы, срок которых не истёк: просроченный сертификат на сайте хуже, чем никакого.
+    В админке такие документы подсвечиваются на дашборде."""
+    today = date.today()
+    return [d for d in _published(db, Document) if d.valid_until is None or d.valid_until >= today]
 
 
 @router.get("/projects")
@@ -168,7 +177,7 @@ def equipment(lang: str = Lang, db: Session = Depends(get_db)):
 @router.get("/documents")
 def documents(lang: str = Lang, db: Session = Depends(get_db)):
     lang = norm_lang(lang)
-    return [ser.document(d, lang) for d in _published(db, Document)]
+    return [ser.document(d, lang) for d in _valid_documents(db)]
 
 
 @router.get("/advantages")

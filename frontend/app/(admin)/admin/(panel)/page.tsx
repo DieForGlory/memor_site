@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { type Lead, LEAD_KINDS, statusMeta } from "@/components/admin/leads";
-import { Badge, Card, EmptyState, Loading, PageTitle } from "@/components/admin/ui";
+import { Badge, Card, EmptyState, Loading, LoadError, PageTitle } from "@/components/admin/ui";
 import { ArrowRight } from "@/components/icons";
 import { api, formatDate } from "@/lib/admin-api";
 
@@ -16,11 +16,14 @@ interface Dashboard {
 
 export default function DashboardPage() {
   const [data, setData] = useState<Dashboard | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    api<Dashboard>("/api/admin/dashboard").then(setData).catch(() => {});
-  }, []);
+    setError(null);
+    api<Dashboard>("/api/admin/dashboard").then(setData).catch((e) => setError((e as Error).message));
+  }, [attempt]);
 
-  if (!data) return <Loading />;
+  if (!data) return error ? <LoadError text={error} onRetry={() => setAttempt((n) => n + 1)} /> : <Loading />;
   const c = data.counts;
   const tiles = [
     { label: "Новых заявок", value: c.leads_new, href: "/admin/leads?status=new", accent: true },

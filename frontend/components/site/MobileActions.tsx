@@ -1,14 +1,18 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Phone } from "@/components/icons";
 import { telHref } from "@/lib/i18n";
+import type { Lang } from "@/lib/types";
+
+import { onLeadClick } from "./lead-link";
 
 /** Нижняя панель на телефоне: позвонить и перейти к форме. Прячется, пока форма на экране. */
-export function MobileActions({ phone, callLabel, requestLabel }: { phone?: string; callLabel: string; requestLabel: string }) {
+export function MobileActions({ lang, phone, callLabel, requestLabel }: { lang: Lang; phone?: string; callLabel: string; requestLabel: string }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [visible, setVisible] = useState(false);
   const [formInView, setFormInView] = useState(false);
 
@@ -42,7 +46,7 @@ export function MobileActions({ phone, callLabel, requestLabel }: { phone?: stri
           <Phone size={18} className="text-brand" /> {callLabel}
         </a>
       )}
-      <a href="#lead" tabIndex={shown ? 0 : -1}
+      <a href="#lead" tabIndex={shown ? 0 : -1} onClick={(e) => onLeadClick(e, lang, router.push)}
          className="flex flex-[1.3] items-center justify-center rounded-full bg-brand py-3 text-sm font-semibold text-white">
         {requestLabel}
       </a>

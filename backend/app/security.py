@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import ipaddress
 import logging
 import time
@@ -32,6 +34,24 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
+@lru_cache(maxsize=1)
+def _dummy_hash() -> str:
+    return _hasher.hash("timing-equalizer-not-a-real-password")
+
+
+def burn_password_check(password: str) -> None:
+    """Проверка пароля вхолостую: вход с несуществующим email отвечает так же долго, как с настоящим,
+    и по времени ответа нельзя узнать, какие адреса есть в админке."""
+    verify_password(password, _dummy_hash())
+
+
+def password_fingerprint(password_hash: str) -> str:
+    """Отпечаток текущего пароля для токена. Смена пароля меняет отпечаток — и все прежние сессии
+    перестают действовать. В токен (он не шифруется) кладём HMAC, а не сам хэш."""
+    key = get_settings().secret_key.encode()
+    return hmac.new(key, password_hash.encode(), hashlib.sha256).hexdigest()[:16]
+
+
 # Сессия истекает по времени, а не по списку отозванных токенов:
 # - простой: токен живёт session_idle_minutes и продлевается запросами админки;
 # - предел: не дольше access_token_hours от входа, сколько бы ни работали.
@@ -43,19 +63,20 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def create_token(user_id: int, started: datetime | None = None) -> tuple[str, datetime]:
+def create_token(user: User, started: datetime | None = None) -> tuple[str, datetime]:
     """Токен сессии и момент, когда он истечёт. started — время входа (при продлении — исходное)."""
     settings = get_settings()
     now = _now()
     started = started or now
     expires = min(now + timedelta(minutes=settings.session_idle_minutes),
                   started + timedelta(hours=settings.access_token_hours))
-    payload = {"sub": str(user_id), "iat": int(now.timestamp()), "auth": int(started.timestamp()), "exp": expires}
+    payload = {"sub": str(user.id), "iat": int(now.timestamp()), "auth": int(started.timestamp()), "exp": expires,
+               "pv": password_fingerprint(user.password_hash)}
     return jwt.encode(payload, settings.secret_key, algorithm="HS256"), expires
 
 
-def set_session_cookie(response: Response, user_id: int, started: datetime | None = None) -> None:
-    token, expires = create_token(user_id, started)
+def set_session_cookie(response: Response, user: User, started: datetime | None = None) -> None:
+    token, expires = create_token(user, started)
     response.set_cookie(
         COOKIE_NAME,
         token,
@@ -87,17 +108,21 @@ def current_user(request: Request, response: Response, db: Session = Depends(get
     try:
         # Срок (exp) проверяет PyJWT; токен без времени выдачи и входа — старого образца, не принимаем
         payload = jwt.decode(token, get_settings().secret_key, algorithms=["HS256"],
-                             options={"require": ["exp", "iat", "auth"]})
+                             options={"require": ["exp", "iat", "auth", "pv"]})
         user = db.get(User, int(payload["sub"]))
         started = datetime.fromtimestamp(int(payload["auth"]), timezone.utc)
         issued = int(payload["iat"])
+        pv = str(payload["pv"])
     except (jwt.PyJWTError, KeyError, ValueError, TypeError, OverflowError, OSError):
         raise unauthorized
     if not user or not user.is_active:
         raise unauthorized
+    # Пароль сменили (сам пользователь или другой администратор) — старые сессии больше не действуют
+    if not hmac.compare_digest(pv, password_fingerprint(user.password_hash)):
+        raise unauthorized
     # Работа продлевает сессию: новый срок простоя, но не дальше предела от входа
     if _now().timestamp() - issued >= SESSION_REFRESH_SECONDS:
-        set_session_cookie(response, user.id, started)
+        set_session_cookie(response, user, started)
     return user
 
 
@@ -108,9 +133,19 @@ class RateLimiter:
         self.limit = limit
         self.window = window
         self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._next_sweep = 0.0
+
+    def _sweep(self, now: float) -> None:
+        """Раз в окно выбрасываем адреса без свежих попыток, чтобы словарь не рос бесконечно."""
+        if now < self._next_sweep:
+            return
+        self._next_sweep = now + self.window
+        for key in [k for k, hits in self._hits.items() if not hits or now - hits[-1] > self.window]:
+            del self._hits[key]
 
     def allow(self, key: str) -> bool:
         now = time.monotonic()
+        self._sweep(now)
         hits = self._hits[key]
         while hits and now - hits[0] > self.window:
             hits.popleft()

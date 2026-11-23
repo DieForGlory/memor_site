@@ -23,7 +23,8 @@ export function proxy(request: NextRequest) {
     if (pathname !== "/admin/login" && !request.cookies.has(ADMIN_COOKIE)) {
       const url = request.nextUrl.clone();
       url.pathname = "/admin/login";
-      url.search = pathname === "/admin" ? "" : `?next=${encodeURIComponent(pathname)}`;
+      // Возврат после входа — вместе с параметрами (/admin/leads?open=12 откроет ту же заявку)
+      url.search = pathname === "/admin" ? "" : `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
       return NextResponse.redirect(url);
     }
     return NextResponse.next();

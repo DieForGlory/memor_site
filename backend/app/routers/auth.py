@@ -8,6 +8,7 @@ from ..schemas import LoginIn, PasswordChangeIn
 from ..security import (
     COOKIE_NAME,
     RateLimiter,
+    burn_password_check,
     client_ip,
     current_user,
     hash_password,
@@ -29,9 +30,11 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
     if not login_limiter.allow(client_ip(request)):
         raise HTTPException(429, "Слишком много попыток входа. Подождите 15 минут.")
     user = db.scalar(select(User).where(func.lower(User.email) == payload.email.strip().lower()))
-    if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
+    if not user:
+        burn_password_check(payload.password)
+    if not user or not verify_password(payload.password, user.password_hash) or not user.is_active:
         raise HTTPException(401, "Неверный email или пароль")
-    set_session_cookie(response, user.id)
+    set_session_cookie(response, user)
     return user_out(user)
 
 
@@ -48,10 +51,13 @@ def me(user: User = Depends(current_user)):
 
 
 @router.post("/password", dependencies=[Depends(require_admin_header)])
-def change_password(payload: PasswordChangeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def change_password(payload: PasswordChangeIn, response: Response, user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
     if not verify_password(payload.current_password, user.password_hash):
         raise HTTPException(400, "Текущий пароль указан неверно")
     user.password_hash = hash_password(payload.new_password)
     db.add(user)
     db.commit()
+    # Остальные сессии (другие браузеры, украденная cookie) закрываются, текущая продолжается с новым токеном
+    set_session_cookie(response, user)
     return {"ok": True}

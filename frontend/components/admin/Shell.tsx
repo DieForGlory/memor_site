@@ -6,9 +6,9 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 import { ArrowUpRight, Close, Menu } from "@/components/icons";
 import { LogoMark } from "@/components/Logo";
-import { api } from "@/lib/admin-api";
+import { api, ApiError } from "@/lib/admin-api";
 
-import { Loading } from "./ui";
+import { Loading, LoadError } from "./ui";
 
 type Me = { id: number; email: string; name: string };
 const MeCtx = createContext<Me | null>(null);
@@ -47,12 +47,20 @@ const NAV = [
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [me, setMe] = useState<Me | null>(null);
+  const [meError, setMeError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [newLeads, setNewLeads] = useState(0);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    api<Me>("/api/auth/me").then(setMe).catch(() => {});
-  }, []);
+    setMeError(null);
+    api<Me>("/api/auth/me")
+      .then(setMe)
+      // 401 уже отправил на страницу входа; остальное (бэкенд перезапускается, нет сети) — показываем с повтором
+      .catch((e) => {
+        if (!(e instanceof ApiError && e.status === 401)) setMeError((e as Error).message);
+      });
+  }, [attempt]);
 
   useEffect(() => {
     setOpen(false);
@@ -68,7 +76,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   if (!me) {
-    return <div className="grid min-h-screen place-items-center"><Loading /></div>;
+    return (
+      <div className="grid min-h-screen place-items-center px-4">
+        {meError ? <LoadError text={meError} onRetry={() => setAttempt((n) => n + 1)} /> : <Loading />}
+      </div>
+    );
   }
 
   const isActive = (href: string) => (href === "/admin" ? pathname === "/admin" : pathname.startsWith(href));

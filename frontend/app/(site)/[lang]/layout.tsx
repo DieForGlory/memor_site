@@ -50,7 +50,7 @@ export default async function SiteLayout({ children, params }: Params & { childr
         <Header lang={lang} nav={nav} ctaLabel={t.cta.request} phone={site.phones[0]} />
         <main>{children}</main>
         <Footer lang={lang} site={site} />
-        <MobileActions phone={site.phones[0]} callLabel={t.cta.call} requestLabel={t.cta.request} />
+        <MobileActions lang={lang} phone={site.phones[0]} callLabel={t.cta.call} requestLabel={t.cta.request} />
         <Analytics metrikaId={site.analytics.yandex_metrika_id} gaId={site.analytics.google_analytics_id} />
       </body>
     </html>
