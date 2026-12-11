@@ -6,9 +6,11 @@ import html
 import logging
 import re
 import smtplib
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
 import httpx
+from sqlalchemy import select
 
 from . import outbound, site_settings
 from .config import get_settings
@@ -19,6 +21,10 @@ from .site_settings import IntegrationSettings
 log = logging.getLogger(__name__)
 
 TIMEOUT = 8.0
+
+
+class TransientError(RuntimeError):
+    """Временный сбой канала (сеть, таймаут, 5xx, лимит запросов): доставку повторит фоновая задача."""
 
 KIND_LABELS = {
     "project": "Строительство объекта",
@@ -107,10 +113,10 @@ def send_webhook(cfg: IntegrationSettings, payload: dict) -> None:
     except outbound.BlockedURL as exc:
         raise RuntimeError(f"URL вебхука не принят: {exc}") from None
     except httpx.TimeoutException:
-        raise RuntimeError("Вебхук не ответил вовремя — попробуйте позже") from None
+        raise TransientError("Вебхук не ответил вовремя — попробуйте позже") from None
     except httpx.HTTPError:
         # Текст исключения (сообщение ОС о соединении) в админку не отдаём.
-        raise RuntimeError("Не удалось связаться с вебхуком — проверьте адрес и доступность сервера") from None
+        raise TransientError("Не удалось связаться с вебхуком — проверьте адрес и доступность сервера") from None
     if 300 <= resp.status_code < 400:
         raise RuntimeError(f"Вебхук перенаправляет запрос (код {resp.status_code}) — укажите конечный адрес")
     if resp.status_code >= 400:
@@ -120,6 +126,9 @@ def send_webhook(cfg: IntegrationSettings, payload: dict) -> None:
 # ---------------------------------------------------------------- CRM MEMOR
 
 CRM_PATH = "/api/public/applications/"
+# CRM принимает комментарий не длиннее 2000 символов, иначе отклоняет всю заявку (400)
+CRM_NOTES_MAX = 2000
+CRM_NOTES_CUT = "… (текст обрезан, полностью — в заявке на сайте)"
 CRM_LANGS = {"ru", "uz"}  # английского в CRM нет — для en язык не передаём
 CRM_FIELD_LABELS = {
     "phone_number": "телефон",
@@ -145,10 +154,14 @@ def _crm_notes(p: dict) -> str:
         ("Объект на сайте", p.get("project", "")),
         ("Жилой комплекс", p.get("realty") or ""),
         ("Услуга", p.get("service", "")),
-        ("Сообщение", p.get("message", "")),
         ("Страница", p.get("page_url", "")),
+        # Сообщение — последним: если текст не влезает в лимит CRM, обрезается только его хвост
+        ("Сообщение", p.get("message", "")),
     ]
-    return "\n".join(f"{k}: {v}" for k, v in rows if v)
+    notes = "\n".join(f"{k}: {v}" for k, v in rows if v)
+    if len(notes) > CRM_NOTES_MAX:
+        notes = notes[: CRM_NOTES_MAX - len(CRM_NOTES_CUT)].rstrip() + CRM_NOTES_CUT
+    return notes
 
 
 def crm_body(p: dict) -> dict:
@@ -179,10 +192,10 @@ def _crm_post(cfg: IntegrationSettings, body: dict) -> httpx.Response:
     except outbound.BlockedURL as exc:
         raise RuntimeError(f"Адрес CRM не принят: {exc}") from None
     except httpx.TimeoutException:
-        raise RuntimeError("CRM не ответила вовремя — попробуйте позже") from None
+        raise TransientError("CRM не ответила вовремя — попробуйте позже") from None
     except httpx.HTTPError:
         # Текст исключения httpx не показываем: он на английском и менеджеру ничего не скажет.
-        raise RuntimeError("Не удалось связаться с CRM — проверьте адрес и доступность сервера") from None
+        raise TransientError("Не удалось связаться с CRM — проверьте адрес и доступность сервера") from None
 
 
 def _json(resp: httpx.Response):
@@ -233,7 +246,8 @@ def send_crm(cfg: IntegrationSettings, payload: dict) -> str:
     """Создаёт обращение в CRM MEMOR и возвращает текст для статуса доставки."""
     resp = _crm_post(cfg, crm_body(payload))
     if not resp.is_success:
-        raise RuntimeError(_crm_error(resp))
+        transient = resp.status_code >= 500 or resp.status_code == 429
+        raise (TransientError if transient else RuntimeError)(_crm_error(resp))
     data = _json(resp)
     inquiry = data.get("inquiry_id") if isinstance(data, dict) else None
     deal = data.get("deal_id") if isinstance(data, dict) else None
@@ -303,7 +317,15 @@ def run_channel(channel: str, cfg: IntegrationSettings, payload: dict) -> dict:
             raise RuntimeError("Неизвестный канал")
         return {"ok": True, "detail": detail}
     except Exception as exc:  # канал не должен ронять остальные; текст ошибки виден в админке
-        return {"ok": False, "detail": error_text(channel, exc)}
+        return {"ok": False, "detail": error_text(channel, exc), "retry": is_transient(exc)}
+
+
+def is_transient(exc: Exception) -> bool:
+    """Сбой, который может пройти сам: сеть, таймаут, 5xx. Ошибки настроек и данных (неверный ключ,
+    400 от CRM) не повторяем — их видно в админке, а повтор дал бы тот же отказ."""
+    if isinstance(exc, (TransientError, httpx.TimeoutException, httpx.TransportError)):
+        return True
+    return isinstance(exc, (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError, ConnectionError, TimeoutError))
 
 
 def enabled_channels(cfg: IntegrationSettings) -> list[str]:
@@ -324,8 +346,67 @@ def deliver_lead(lead_id: int) -> None:
             return
         cfg = site_settings.load(db, "integrations")
         payload = lead_payload(lead)
-        lead.delivery = {ch: run_channel(ch, cfg, payload) for ch in enabled_channels(cfg)}
+        now = _now()
+        lead.delivery = {ch: _stamp(run_channel(ch, cfg, payload), 1, now) for ch in enabled_channels(cfg)}
         db.commit()
+
+
+# ---------------------------------------------------------------- повтор доставки
+
+# Пауза перед повтором после N-й неудачной попытки (минуты). После последней — только вручную из админки.
+RETRY_DELAYS_MIN = (2, 5, 15, 30, 60, 180)
+RETRY_WINDOW = timedelta(days=2)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _stamp(result: dict, attempts: int, now: datetime) -> dict:
+    return {**result, "attempts": attempts, "at": now.isoformat()}
+
+
+def _retry_due(result: dict | None, now: datetime) -> bool:
+    if not result or result.get("ok") or not result.get("retry"):
+        return False
+    attempts = int(result.get("attempts") or 1)
+    if attempts > len(RETRY_DELAYS_MIN):
+        return False
+    try:
+        last = datetime.fromisoformat(result["at"])
+    except (KeyError, TypeError, ValueError):
+        return True  # попытка из админки без отметки времени — повторяем сразу
+    return now >= last + timedelta(minutes=RETRY_DELAYS_MIN[attempts - 1])
+
+
+def retry_failed_deliveries(now: datetime | None = None) -> int:
+    """Повторяет временно не прошедшие доставки свежих заявок (CRM или канал были недоступны).
+    Удачные каналы не трогает. Возвращает число повторённых отправок."""
+    now = now or _now()
+    done = 0
+    with SessionLocal() as db:
+        cfg = site_settings.load(db, "integrations")
+        enabled = set(enabled_channels(cfg))
+        if not enabled:
+            return 0
+        leads = db.scalars(select(Lead).where(Lead.created_at >= now - RETRY_WINDOW,
+                                              Lead.status.in_(("new", "in_progress"))))
+        for lead in leads:
+            delivery = dict(lead.delivery or {})
+            due = [ch for ch, result in delivery.items() if ch in enabled and _retry_due(result, now)]
+            if not due:
+                continue
+            payload = lead_payload(lead)
+            for ch in due:
+                attempts = int(delivery[ch].get("attempts") or 1) + 1
+                delivery[ch] = _stamp(run_channel(ch, cfg, payload), attempts, now)
+                if not delivery[ch]["ok"]:
+                    log.warning("Заявка %s: канал %s, попытка %s не прошла: %s",
+                                lead.id, ch, attempts, delivery[ch]["detail"])
+                done += 1
+            lead.delivery = delivery  # новый dict — иначе SQLAlchemy не заметит изменение JSON
+            db.commit()
+    return done
 
 
 TEST_PAYLOAD = {

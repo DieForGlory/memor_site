@@ -205,7 +205,8 @@ def test_webhook_errors_do_not_leak_os_text(monkeypatch):
 
     monkeypatch.setattr(outbound, "_send", refused)
     res = integrations.run_channel("webhook", cfg, integrations.TEST_PAYLOAD)
-    assert res == {"ok": False, "detail": "Не удалось связаться с вебхуком — проверьте адрес и доступность сервера"}
+    assert res == {"ok": False, "detail": "Не удалось связаться с вебхуком — проверьте адрес и доступность сервера",
+                   "retry": True}
 
     # Telegram (адрес фиксированный, но текст ошибки ОС тоже не показываем)
     def telegram_down(*args, **kwargs):

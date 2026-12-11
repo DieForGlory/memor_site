@@ -1,5 +1,7 @@
+import asyncio
 import logging
 import mimetypes
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -10,12 +12,38 @@ from sqlalchemy.exc import IntegrityError
 from starlette.datastructures import MutableHeaders
 
 from .config import get_settings
+from .integrations import retry_failed_deliveries
 from .routers import admin, auth, public
 
 settings = get_settings()
 log = logging.getLogger(__name__)
 
+RETRY_INTERVAL_SECONDS = 60
+
+
+async def _retry_deliveries_forever() -> None:
+    """Раз в минуту повторяет доставку заявок, которые не дошли из-за временного сбоя CRM или канала."""
+    while True:
+        await asyncio.sleep(RETRY_INTERVAL_SECONDS)
+        try:
+            sent = await asyncio.to_thread(retry_failed_deliveries)
+            if sent:
+                log.info("Повтор доставки заявок: %s отправк(и)", sent)
+        except Exception:  # сбой одного прохода не должен останавливать повторы
+            log.exception("Повтор доставки заявок не удался")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = asyncio.create_task(_retry_deliveries_forever())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="MEMOR GROUP API",
     version="1.0.0",
     docs_url="/api/docs" if settings.debug else None,

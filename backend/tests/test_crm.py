@@ -81,8 +81,8 @@ def test_crm_body_mapping():
         "phone_number": "+998974257777",
         "full_name": "Иван Петров",
         "notes": "Заявка с сайта: №42\nТип: Тендер\nКомпания: ООО «Строй»\nEmail: ivan@example.uz\n"
-                 "Объект на сайте: ЖК Тест\nСообщение: Нужен расчёт фасада\n"
-                 "Страница: https://memor.uz/ru/projects/test",
+                 "Объект на сайте: ЖК Тест\nСтраница: https://memor.uz/ru/projects/test\n"
+                 "Сообщение: Нужен расчёт фасада",
         "utm_source": "site",
         "utm_medium": "form",
         "utm_campaign": "tender",
@@ -140,7 +140,7 @@ def test_crm_not_configured(fake_crm):
     res = run_channel("crm", IntegrationSettings(crm_url="crm.test", crm_api_key=API_KEY), SAMPLE)
     assert res["ok"] is False and "адрес CRM" in res["detail"]
     res = run_channel("crm", IntegrationSettings(crm_url="https://crm.test"), SAMPLE)
-    assert res == {"ok": False, "detail": "Не задан API-ключ CRM"}
+    assert res == {"ok": False, "detail": "Не задан API-ключ CRM", "retry": False}
     assert fake.calls == []
 
 
@@ -204,7 +204,8 @@ def test_lead_delivered_to_crm(client, admin, crm_enabled, fake_crm):
         assert "Сообщение: Supply of glass" in body["notes"]
 
         delivery = admin.get(f"/api/admin/leads/{lead_id}").json()["delivery"]
-        assert delivery == {"crm": {"ok": True, "detail": "Обращение №101, сделка №202 в CRM"}}
+        assert delivery["crm"]["ok"] is True and delivery["crm"]["attempts"] == 1
+        assert delivery["crm"]["detail"] == "Обращение №101, сделка №202 в CRM"
 
         # Доставленную заявку повтор из админки в CRM не шлёт: иначе там второе обращение (R3, H-02).
         # Повтор недоставленной — tests/test_r3_inputs.py::test_resend_retries_only_failed_channels
