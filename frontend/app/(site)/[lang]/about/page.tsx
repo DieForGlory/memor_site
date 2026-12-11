@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import { LeadSection } from "@/components/site/LeadSection";
 import { PageHeader, SectionHeading } from "@/components/site/PageHeader";
 import { getHome, getSite } from "@/lib/api";
-import { getDict, href, LANGS } from "@/lib/i18n";
+import { getDict, href } from "@/lib/i18n";
+import { pageMeta, pageSeo } from "@/lib/seo";
 import type { Lang } from "@/lib/types";
 
 type Props = { params: Promise<{ lang: Lang }> };
@@ -11,11 +12,9 @@ type Props = { params: Promise<{ lang: Lang }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang } = await params;
   const [site, t] = [await getSite(lang), getDict(lang)];
-  return {
-    title: t.about.title,
-    description: site.about_short,
-    alternates: { canonical: `/${lang}/about`, languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}/about`])) },
-  };
+  const seo = pageSeo(site, "about");
+  return pageMeta({ lang, path: "/about", site, title: t.about.title, description: site.about_short,
+                    seoTitle: seo.title, seoDescription: seo.description });
 }
 
 export default async function AboutPage({ params }: Props) {

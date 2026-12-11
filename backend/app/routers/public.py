@@ -9,7 +9,8 @@ from .. import crm_catalog
 from .. import serializers as ser
 from .. import site_settings
 from ..db import get_db
-from ..i18n import LANGS, norm_lang, pick
+from ..i18n import LANGS, norm_lang, pick, pick_own
+from ..images import media_url
 from ..integrations import deliver_lead
 from ..models import Advantage, City, Document, Equipment, HeroSlide, Lead, Project, ProjectType, Service
 from ..schemas import LeadIn
@@ -49,6 +50,12 @@ def _site_payload(db: Session, lang: str) -> dict:
     data["analytics"] = {
         "yandex_metrika_id": integ.yandex_metrika_id,
         "google_analytics_id": integ.google_analytics_id,
+    }
+    data["verification"] = {"google": integ.google_site_verification, "yandex": integ.yandex_verification}
+    data["seo_image"] = media_url(s.seo_image)
+    data["seo_pages"] = {
+        key: {"title": pick_own(page.title, lang), "description": pick_own(page.description, lang)}
+        for key, page in s.seo_pages.items()
     }
     data["languages"] = list(LANGS)
     # Раздел «Квартиры» в меню — только когда каталог CRM включён и настроен
@@ -164,6 +171,8 @@ def service(slug: str, lang: str = Lang, db: Session = Depends(get_db)):
     projects = db.scalars(_projects_query().where(Project.services.any(Service.id == s.id))).all()
     data = ser.service_card(s, lang)
     data["description"] = pick(s.description, lang)
+    data["seo_title"] = pick_own(s.seo_title, lang)
+    data["seo_description"] = pick_own(s.seo_description, lang)
     data["projects"] = [ser.project_card(p, lang) for p in projects]
     return data
 
@@ -188,8 +197,10 @@ def advantages(lang: str = Lang, db: Session = Depends(get_db)):
 
 @router.get("/sitemap")
 def sitemap(db: Session = Depends(get_db)):
-    projects = db.execute(select(Project.slug, Project.updated_at).where(Project.is_published.is_(True))).all()
-    services = db.scalars(select(Service.slug).where(Service.is_published.is_(True))).all()
+    projects = db.execute(
+        select(Project.slug, Project.updated_at, Project.cover).where(Project.is_published.is_(True))
+    ).all()
+    services = db.execute(select(Service.slug, Service.image).where(Service.is_published.is_(True))).all()
     cfg = site_settings.load(db, "integrations")
     realty: list[int] = []
     if crm_catalog.configured(cfg):
@@ -198,8 +209,12 @@ def sitemap(db: Session = Depends(get_db)):
         except crm_catalog.CatalogError:
             realty = []
     return {
-        "projects": [{"slug": slug, "updated_at": updated.isoformat() if updated else None} for slug, updated in projects],
-        "services": list(services),
+        # Картинки — для поиска по картинкам (image sitemap)
+        "projects": [
+            {"slug": slug, "updated_at": updated.isoformat() if updated else None, "image": media_url(cover)}
+            for slug, updated, cover in projects
+        ],
+        "services": [{"slug": slug, "image": media_url(image)} for slug, image in services],
         "realty": realty,
     }
 

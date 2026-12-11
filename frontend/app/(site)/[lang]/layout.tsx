@@ -9,9 +9,11 @@ import { notFound } from "next/navigation";
 import { Analytics } from "@/components/site/Analytics";
 import { Footer } from "@/components/site/Footer";
 import { Header } from "@/components/site/Header";
+import { JsonLd } from "@/components/site/JsonLd";
 import { MobileActions } from "@/components/site/MobileActions";
 import { getSite, SITE_URL } from "@/lib/api";
-import { getDict, href, isLang, LANGS } from "@/lib/i18n";
+import { getDict, href, isLang } from "@/lib/i18n";
+import { organizationLd, pageMeta } from "@/lib/seo";
 
 type Params = { params: Promise<{ lang: string }> };
 
@@ -21,15 +23,17 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { lang } = await params;
   if (!isLang(lang)) return {};
   const site = await getSite(lang);
+  // Главная: заголовок и описание сайта из админки, Open Graph, коды подтверждения поисковиков.
+  // Остальные страницы перекрывают title/description/alternates/openGraph своими (lib/seo.ts).
+  const base = pageMeta({ lang, path: "", site });
   return {
+    ...base,
     metadataBase: new URL(SITE_URL),
     title: { default: site.seo_title || site.company_name, template: `%s — ${site.company_name}` },
-    description: site.seo_description,
-    alternates: {
-      canonical: `/${lang}`,
-      languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}`])),
+    verification: {
+      google: site.verification?.google || undefined,
+      yandex: site.verification?.yandex || undefined,
     },
-    openGraph: { siteName: site.company_name, locale: lang, type: "website" },
   };
 }
 
@@ -47,6 +51,7 @@ export default async function SiteLayout({ children, params }: Params & { childr
   return (
     <html lang={lang} data-scroll-behavior="smooth">
       <body>
+        <JsonLd data={organizationLd(site, lang)} />
         <Header lang={lang} nav={nav} ctaLabel={t.cta.request} phone={site.phones[0]} />
         <main>{children}</main>
         <Footer lang={lang} site={site} />

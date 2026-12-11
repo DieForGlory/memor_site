@@ -45,6 +45,7 @@ from ..schemas import (
     UserIn,
 )
 from ..security import current_user, hash_password, require_admin_header, set_session_cookie
+from ..seo import seo_warnings
 from ..site_settings import IntegrationSettings, SiteSettingsIn
 
 router = APIRouter(
@@ -121,6 +122,8 @@ def referenced_paths(db: Session) -> set[str]:
     for model in (HeroSlide, Service, Equipment, Document):
         for (image,) in db.execute(select(model.image)):
             paths.update((image, thumb_of(image)))
+    seo_image = site_settings.load(db, "site").seo_image
+    paths.update((seo_image, thumb_of(seo_image)))
     paths.discard("")
     return paths
 
@@ -196,6 +199,7 @@ def dashboard(db: Session = Depends(get_db)):
                          "text": f"Не доставлены в CRM или каналы: {len(undelivered)} заявк(и) — откройте заявку "
                                  "и нажмите «Отправить в каналы ещё раз»",
                          "link": f"/admin/leads?open={undelivered[0]}" if len(undelivered) == 1 else "/admin/leads"})
+    warnings.extend(seo_warnings(db, projects))
 
     return {
         "counts": {
@@ -618,15 +622,44 @@ def delete_lead(lead_id: int, db: Session = Depends(get_db)):
 # ---------------------------------------------------------------- settings
 
 
+def site_settings_out(s) -> dict:
+    data = s.model_dump()
+    data["seo_image_url"] = media_url(s.seo_image)
+    return data
+
+
 @router.get("/settings/site")
 def get_site_settings(db: Session = Depends(get_db)):
-    return site_settings.load(db, "site").model_dump()
+    return site_settings_out(site_settings.load(db, "site"))
 
 
 @router.put("/settings/site")
 def put_site_settings(payload: SiteSettingsIn, db: Session = Depends(get_db)):
+    # Картинка для соцсетей меняется только загрузкой: путь из формы не принимаем
+    payload.seo_image = site_settings.load(db, "site").seo_image
     site_settings.save(db, "site", payload)
-    return payload.model_dump()
+    return site_settings_out(payload)
+
+
+@router.post("/settings/site/seo-image")
+def upload_seo_image(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Картинка, которую соцсети и мессенджеры показывают при отправке ссылки на сайт (Open Graph)."""
+    stored = store_upload(read_upload(file), "seo")
+    s = site_settings.load(db, "site")
+    old, s.seo_image = s.seo_image, stored["image"]
+    site_settings.save(db, "site", s)
+    if old and old != s.seo_image:
+        cleanup_files(db, old, thumb_of(old))
+    return site_settings_out(s)
+
+
+@router.delete("/settings/site/seo-image")
+def delete_seo_image(db: Session = Depends(get_db)):
+    s = site_settings.load(db, "site")
+    old, s.seo_image = s.seo_image, ""
+    site_settings.save(db, "site", s)
+    cleanup_files(db, old, thumb_of(old))
+    return site_settings_out(s)
 
 
 def mask_token(token: str) -> str:
@@ -676,6 +709,18 @@ class IntegrationsIn(IntegrationSettings):
         v = v.strip().upper()
         if v and not re.fullmatch(r"G-[A-Z0-9]{4,16}", v):
             raise ValueError("Measurement ID Google Analytics — в формате G-XXXXXXXXXX")
+        return v
+
+    @field_validator("google_site_verification", "yandex_verification")
+    @classmethod
+    def _verification(cls, v: str) -> str:
+        # Часто вставляют весь мета-тег из консоли поисковика — берём из него значение content
+        v = v.strip()
+        found = re.search(r'content\s*=\s*["\']([^"\']*)["\']', v)
+        if found:
+            v = found.group(1).strip()
+        if v and not re.fullmatch(r"[A-Za-z0-9_-]{8,100}", v):
+            raise ValueError("Код подтверждения — латинские буквы, цифры, «-» и «_», как в мета-теге консоли поисковика")
         return v
 
     @field_validator("email_recipients")

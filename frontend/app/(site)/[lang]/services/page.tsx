@@ -5,19 +5,18 @@ import { ArrowUpRight, ServiceIcon } from "@/components/icons";
 import { LeadSection } from "@/components/site/LeadSection";
 import { PageHeader } from "@/components/site/PageHeader";
 import { getServices, getSite } from "@/lib/api";
-import { getDict, href, LANGS } from "@/lib/i18n";
+import { getDict, href } from "@/lib/i18n";
+import { pageMeta, pageSeo } from "@/lib/seo";
 import type { Lang } from "@/lib/types";
 
 type Props = { params: Promise<{ lang: Lang }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang } = await params;
-  const t = getDict(lang);
-  return {
-    title: t.services.title,
-    description: t.services.lead,
-    alternates: { canonical: `/${lang}/services`, languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}/services`])) },
-  };
+  const [site, t] = [await getSite(lang), getDict(lang)];
+  const seo = pageSeo(site, "services");
+  return pageMeta({ lang, path: "/services", site, title: t.services.title, description: t.services.lead,
+                    seoTitle: seo.title, seoDescription: seo.description });
 }
 
 export default async function ServicesPage({ params }: Props) {

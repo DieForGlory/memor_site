@@ -27,6 +27,13 @@ def pick(value: dict | None, lang: str) -> str:
     return typograph(value.get(DEFAULT_LANG) or "", DEFAULT_LANG)
 
 
+def pick_own(value: dict | None, lang: str) -> str:
+    """Строка только на этом языке, без подмены русской. Для SEO-текстов: русский заголовок
+    на узбекской странице хуже автоматического узбекского."""
+    text = (value or {}).get(lang) or ""
+    return typograph(text, lang) if text else ""
+
+
 def slugify(text: str) -> str:
     text = "".join(_TRANSLIT.get(ch, ch) for ch in text.lower())
     return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:100]

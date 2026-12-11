@@ -30,6 +30,8 @@ interface Project {
   year: number | null;
   area_m2: number | null;
   description: I18n;
+  seo_title: I18n;
+  seo_description: I18n;
   service_ids: number[];
   is_featured: boolean;
   is_published: boolean;
@@ -43,12 +45,12 @@ type Option = { id: number; title: I18n };
 const EMPTY: Project = {
   slug: "", title: {}, kicker: {}, sector: "commercial", type_id: null, city_id: null, role: "general", role_text: {},
   status: "completed", client: {}, address: {}, lat: null, lng: null, year: null, area_m2: null, description: {},
-  service_ids: [], is_featured: false, is_published: true, order: 0,
+  seo_title: {}, seo_description: {}, service_ids: [], is_featured: false, is_published: true, order: 0,
 };
 
 const PAYLOAD_KEYS: (keyof Project)[] = [
   "slug", "title", "kicker", "sector", "type_id", "city_id", "role", "role_text", "status", "client", "address",
-  "lat", "lng", "year", "area_m2", "description", "service_ids", "is_featured", "is_published", "order",
+  "lat", "lng", "year", "area_m2", "description", "seo_title", "seo_description", "service_ids", "is_featured", "is_published", "order",
 ];
 
 export function ProjectEditor({ id }: { id?: number }) {
@@ -207,6 +209,16 @@ export function ProjectEditor({ id }: { id?: number }) {
           <Card title="Описание">
             <I18nField label="Текст на странице объекта" multiline rows={6} value={p.description} onChange={(v) => set("description", v)}
                        hint="Абзацы разделяйте пустой строкой." />
+          </Card>
+
+          <Card title="SEO">
+            <div className="space-y-5">
+              <I18nField label="Заголовок для поисковиков" limit={60} value={p.seo_title} onChange={(v) => set("seo_title", v)}
+                         hint="Необязательно. Выводится как есть, без названия компании. Пусто — название объекта." />
+              <I18nField label="Описание для поисковиков" multiline rows={3} limit={160} value={p.seo_description}
+                         onChange={(v) => set("seo_description", v)}
+                         hint="Необязательно. Пусто — начало текста описания. Для узбекской и английской версий заполните свои вкладки." />
+            </div>
           </Card>
 
           <Card title="Адрес и карта">

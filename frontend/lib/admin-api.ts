@@ -22,6 +22,8 @@ const FIELD_LABELS: Record<string, string> = {
   about_short: "О компании кратко", about_text: "О компании", legal_name: "Юридическое название",
   requisites: "Реквизиты", working_hours: "Часы работы", seo_title: "SEO-заголовок", seo_description: "SEO-описание",
   yandex_metrika_id: "ID Яндекс.Метрики", google_analytics_id: "ID Google Analytics",
+  google_site_verification: "Код Google Search Console", yandex_verification: "Код Яндекс Вебмастера",
+  seo_pages: "SEO страниц",
   crm_url: "Адрес CRM", crm_api_key: "Ключ API CRM", crm_project_id: "Проект в CRM", webhook_url: "Адрес вебхука",
   telegram_bot_token: "Токен Telegram-бота", telegram_chat_id: "ID чата Telegram",
   presentation_url: "Ссылка на презентацию", facebook_url: "Facebook", instagram_url: "Instagram",

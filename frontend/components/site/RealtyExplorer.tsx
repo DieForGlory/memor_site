@@ -9,7 +9,7 @@ import { Accent } from "@/lib/typography";
 import type { Lang, RealtyLayout, RealtyUnit } from "@/lib/types";
 
 import { LEAD_PREFILL_EVENT } from "./LeadForm";
-import { Eyebrow } from "./PageHeader";
+import { Eyebrow } from "./Eyebrow";
 
 interface Props {
   lang: Lang;

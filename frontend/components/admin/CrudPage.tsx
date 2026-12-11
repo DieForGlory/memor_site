@@ -10,7 +10,7 @@ import { ImageUpload } from "./ImageUpload";
 import { Badge, Button, EmptyState, Field, inputCls, Loading, Modal, PageTitle, Toggle, useConfirm, useToast } from "./ui";
 
 export type FieldDef =
-  | { key: string; label: string; type: "i18n" | "i18n-text"; required?: boolean; hint?: string }
+  | { key: string; label: string; type: "i18n" | "i18n-text"; required?: boolean; hint?: string; limit?: number }
   | { key: string; label: string; type: "text" | "slug" | "date"; hint?: string }
   | { key: string; label: string; type: "number"; hint?: string }
   | { key: string; label: string; type: "toggle" }
@@ -176,7 +176,7 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: unknown; o
     case "i18n":
     case "i18n-text":
       return <I18nField label={def.label} value={(value as I18n) ?? {}} onChange={onChange} multiline={def.type === "i18n-text"}
-                        required={def.required} hint={def.hint} />;
+                        required={def.required} hint={def.hint} limit={def.limit} />;
     case "toggle":
       return <Toggle checked={!!value} onChange={onChange} label={def.label} />;
     case "number":

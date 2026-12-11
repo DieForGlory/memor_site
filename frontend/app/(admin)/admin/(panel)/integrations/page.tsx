@@ -21,6 +21,8 @@ interface Integrations {
   crm_catalog_enabled: boolean;
   yandex_metrika_id: string;
   google_analytics_id: string;
+  google_site_verification: string;
+  yandex_verification: string;
   clear_telegram_token?: boolean;
   clear_crm_api_key?: boolean;
 }
@@ -179,7 +181,7 @@ export default function IntegrationsPage() {
           </div>
         </Card>
 
-        <Card title="Аналитика">
+        <Card title="Аналитика и поисковики">
           <div className="space-y-5">
             <Field label="Яндекс Метрика — номер счётчика" hint="Только цифры, например 98765432.">
               <input className={inputCls} value={cfg.yandex_metrika_id} onChange={(e) => set("yandex_metrika_id", e.target.value.trim())} />
@@ -187,6 +189,19 @@ export default function IntegrationsPage() {
             <Field label="Google Analytics 4 — Measurement ID" hint="Формат G-XXXXXXXXXX.">
               <input className={inputCls} value={cfg.google_analytics_id} onChange={(e) => set("google_analytics_id", e.target.value.trim())} />
             </Field>
+            <Field label="Google Search Console — код подтверждения"
+                   hint="Search Console → Добавить ресурс → «Префикс в URL» → способ «Тег HTML». Можно вставить весь тег — код возьмётся из него.">
+              <input className={inputCls} value={cfg.google_site_verification ?? ""} placeholder='<meta name="google-site-verification" content="…">'
+                     onChange={(e) => set("google_site_verification", e.target.value)} />
+            </Field>
+            <Field label="Яндекс Вебмастер — код подтверждения"
+                   hint="Вебмастер → Добавить сайт → способ «Мета-тег». Можно вставить весь тег.">
+              <input className={inputCls} value={cfg.yandex_verification ?? ""} placeholder='<meta name="yandex-verification" content="…">'
+                     onChange={(e) => set("yandex_verification", e.target.value)} />
+            </Field>
+            <p className="text-xs text-ink-400">
+              После сохранения подтвердите права в консоли поисковика и отправьте карту сайта: адрес сайта + /sitemap.xml.
+            </p>
           </div>
         </Card>
       </div>

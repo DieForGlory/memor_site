@@ -5,20 +5,18 @@ import { LeadSection } from "@/components/site/LeadSection";
 import { PageHeader } from "@/components/site/PageHeader";
 import { RealtyCard } from "@/components/site/RealtyCard";
 import { getRealty, getSite } from "@/lib/api";
-import { getDict, href, LANGS } from "@/lib/i18n";
-import { plain } from "@/lib/typography";
+import { getDict, href } from "@/lib/i18n";
+import { pageMeta, pageSeo } from "@/lib/seo";
 import type { Lang } from "@/lib/types";
 
 type Props = { params: Promise<{ lang: Lang }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang } = await params;
-  const t = getDict(lang);
-  return {
-    title: plain(t.realty.title),
-    description: t.realty.lead,
-    alternates: { canonical: `/${lang}/realty`, languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}/realty`])) },
-  };
+  const [site, t] = [await getSite(lang), getDict(lang)];
+  const seo = pageSeo(site, "realty");
+  return pageMeta({ lang, path: "/realty", site, title: t.realty.title, description: t.realty.lead,
+                    seoTitle: seo.title, seoDescription: seo.description });
 }
 
 export default async function RealtyPage({ params }: Props) {

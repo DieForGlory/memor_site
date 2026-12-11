@@ -38,7 +38,7 @@ from .models import (
 from .security import hash_password
 
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
-MEDIA_SUBDIRS = ("projects", "hero", "services", "equipment", "documents")
+MEDIA_SUBDIRS = ("projects", "hero", "services", "equipment", "documents", "seo")
 
 
 def trim_white(im: Image.Image) -> Image.Image:

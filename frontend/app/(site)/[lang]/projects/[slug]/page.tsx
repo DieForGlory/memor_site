@@ -3,30 +3,24 @@ import Link from "next/link";
 
 import { ArrowLeft, ArrowRight, ServiceIcon } from "@/components/icons";
 import { Gallery } from "@/components/site/Gallery";
+import { JsonLd } from "@/components/site/JsonLd";
 import { LeadSection } from "@/components/site/LeadSection";
 import { SectionHeading } from "@/components/site/PageHeader";
 import { ProjectCard, StatusBadge } from "@/components/site/ProjectCard";
 import { ProjectsMap } from "@/components/site/ProjectsMap";
 import { getProject, getSite } from "@/lib/api";
-import { getDict, href, LANGS } from "@/lib/i18n";
-import { plain } from "@/lib/typography";
+import { getDict, href } from "@/lib/i18n";
+import { breadcrumbsLd, pageMeta } from "@/lib/seo";
 import type { Lang } from "@/lib/types";
 
 type Props = { params: Promise<{ lang: Lang; slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
-  const p = await getProject(lang, slug);
-  const description = p.description || `${p.kicker}. ${p.role_label}. ${p.address}`;
-  return {
-    title: plain(p.title),
-    description,
-    alternates: {
-      canonical: `/${lang}/projects/${p.slug}`,
-      languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}/projects/${p.slug}`])),
-    },
-    openGraph: { title: p.title, description, images: p.cover ? [p.cover] : undefined },
-  };
+  const [site, p] = await Promise.all([getSite(lang), getProject(lang, slug)]);
+  const description = p.description || [p.kicker, p.role_label, p.address].filter(Boolean).join(". ");
+  return pageMeta({ lang, path: `/projects/${p.slug}`, site, title: p.title, description, image: p.cover,
+                    seoTitle: p.seo_title, seoDescription: p.seo_description, type: "article" });
 }
 
 export default async function ProjectPage({ params }: Props) {
@@ -52,6 +46,9 @@ export default async function ProjectPage({ params }: Props) {
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/30" />
         <div className="container-x relative pb-10 pt-32 sm:pb-14 sm:pt-36 lg:pb-20">
+          <JsonLd data={breadcrumbsLd([
+            { href: href(lang), label: "MEMOR GROUP" }, { href: href(lang, "/projects"), label: t.catalog.title }, { label: p.title },
+          ])} />
           <nav aria-label="Breadcrumbs" className="mb-5 flex flex-wrap items-center gap-x-2 text-sm text-white/60 sm:mb-8">
             <Link href={href(lang)} className="inline-block py-1.5 hover:text-white">MEMOR GROUP</Link>
             <span aria-hidden="true">/</span>

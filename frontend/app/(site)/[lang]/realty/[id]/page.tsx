@@ -3,15 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Check, Pin } from "@/components/icons";
+import { JsonLd } from "@/components/site/JsonLd";
 import { LeadSection } from "@/components/site/LeadSection";
 import { Eyebrow } from "@/components/site/PageHeader";
 import { RealtyCover } from "@/components/site/RealtyCard";
 import { RealtyExplorer } from "@/components/site/RealtyExplorer";
 import { getRealtyProject, getSite } from "@/lib/api";
-import { getDict, href, LANGS } from "@/lib/i18n";
+import { getDict, href } from "@/lib/i18n";
 import { areaRange, fill, moneyShort } from "@/lib/realty";
-import { Accent, typo } from "@/lib/typography";
+import { breadcrumbsLd, pageMeta } from "@/lib/seo";
 import type { Lang } from "@/lib/types";
+import { Accent, typo } from "@/lib/typography";
 
 type Props = { params: Promise<{ lang: Lang; id: string }> };
 
@@ -23,14 +25,10 @@ function projectId(raw: string): number {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, id } = await params;
-  const p = await getRealtyProject(projectId(id));
+  const [site, p] = await Promise.all([getSite(lang), getRealtyProject(projectId(id))]);
   const t = getDict(lang);
-  return {
-    title: `${p.name} — ${t.nav.realty}`,
-    description: (p.description || t.realty.lead).slice(0, 180),
-    alternates: { canonical: `/${lang}/realty/${p.id}`, languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}/realty/${p.id}`])) },
-    openGraph: p.cover ? { images: [p.cover] } : undefined,
-  };
+  return pageMeta({ lang, path: `/realty/${p.id}`, site, title: `${p.name} — ${t.nav.realty}`,
+                    description: p.description || t.realty.lead, image: p.cover, type: "article" });
 }
 
 export default async function RealtyProjectPage({ params }: Props) {
@@ -60,6 +58,9 @@ export default async function RealtyProjectPage({ params }: Props) {
         )}
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/70 to-ink-950/30" />
         <div className="container-x relative pb-12 pt-28 sm:pb-16 sm:pt-36 lg:pb-20 lg:pt-44">
+          <JsonLd data={breadcrumbsLd([
+            { href: href(lang), label: "MEMOR GROUP" }, { href: href(lang, "/realty"), label: t.nav.realty }, { label: p.name },
+          ])} />
           <nav aria-label="Breadcrumbs" className="mb-6 flex flex-wrap items-center gap-x-2 text-sm text-white/50 sm:mb-8">
             <Link href={href(lang)} className="inline-block py-1.5 hover:text-white">MEMOR GROUP</Link>
             <span aria-hidden="true">/</span>

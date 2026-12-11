@@ -18,6 +18,9 @@ export interface ServiceCard {
 
 export interface ServiceDetail extends ServiceCard {
   description: string;
+  /** Свои заголовок и описание для поисковиков (только на этом языке); пусто — автоматические */
+  seo_title: string;
+  seo_description: string;
   projects: ProjectCard[];
 }
 
@@ -57,6 +60,8 @@ export interface ProjectDetail extends ProjectCard {
   client: string;
   area_m2: number | null;
   description: string;
+  seo_title: string;
+  seo_description: string;
   sector_label: string;
   photos: Photo[];
   services: ServiceCard[];
@@ -96,6 +101,9 @@ export interface HeroSlide {
   project_slug: string | null;
 }
 
+/** Страницы со своими SEO-текстами из админки */
+export type SeoPageKey = "projects" | "services" | "about" | "contacts" | "realty";
+
 export interface SiteInfo {
   company_name: string;
   legal_name: string;
@@ -125,6 +133,11 @@ export interface SiteInfo {
   seo_title: string;
   seo_description: string;
   analytics: { yandex_metrika_id: string; google_analytics_id: string };
+  /** Коды подтверждения Google Search Console и Яндекс Вебмастера */
+  verification: { google: string; yandex: string };
+  /** Картинка для соцсетей по умолчанию (/media/…) */
+  seo_image: string;
+  seo_pages: Partial<Record<SeoPageKey, { title: string; description: string }>>;
   services: ServiceCard[];
   projects_count: number;
   /** Раздел «Квартиры» (каталог CRM) включён и настроен */

@@ -4,7 +4,8 @@ import { LeadSection } from "@/components/site/LeadSection";
 import { PageHeader } from "@/components/site/PageHeader";
 import { ProjectsCatalog } from "@/components/site/ProjectsCatalog";
 import { getCatalog, getSite } from "@/lib/api";
-import { getDict, href, LANGS } from "@/lib/i18n";
+import { getDict, href } from "@/lib/i18n";
+import { pageMeta, pageSeo } from "@/lib/seo";
 import type { Lang } from "@/lib/types";
 
 type Props = {
@@ -14,12 +15,10 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang } = await params;
-  const t = getDict(lang);
-  return {
-    title: t.catalog.title,
-    description: t.catalog.lead,
-    alternates: { canonical: `/${lang}/projects`, languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}/projects`])) },
-  };
+  const [site, t] = [await getSite(lang), getDict(lang)];
+  const seo = pageSeo(site, "projects");
+  return pageMeta({ lang, path: "/projects", site, title: t.catalog.title, description: t.catalog.lead,
+                    seoTitle: seo.title, seoDescription: seo.description });
 }
 
 export default async function ProjectsPage({ params, searchParams }: Props) {

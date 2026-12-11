@@ -1,6 +1,14 @@
 import Link from "next/link";
 
+import { breadcrumbsLd } from "@/lib/seo";
 import { Accent } from "@/lib/typography";
+
+import { JsonLd } from "./JsonLd";
+
+// Eyebrow вынесен в свой файл: его берут и клиентские компоненты, а этот модуль — только серверный (SEO)
+import { Eyebrow } from "./Eyebrow";
+
+export { Eyebrow };
 
 interface Crumb {
   href?: string;
@@ -25,6 +33,7 @@ export function PageHeader({
       <div aria-hidden="true"
            className="pointer-events-none absolute -left-32 top-0 h-[420px] w-[420px] rounded-full bg-brand/15 blur-[110px]" />
       <div className="container-x relative">
+        {crumbs && crumbs.length > 1 && <JsonLd data={breadcrumbsLd(crumbs)} />}
         {crumbs && (
           <nav aria-label="Breadcrumbs" className="mb-6 flex flex-wrap items-center gap-x-2 text-sm text-white/50 sm:mb-8">
             {crumbs.map((c, i) => (
@@ -76,20 +85,5 @@ export function SectionHeading({
       </div>
       {action}
     </div>
-  );
-}
-
-/** Надзаголовок раздела: номер курсивом антиквы, черта и подпись капителью. */
-export function Eyebrow({ index, text, className = "" }: { index?: string; text: string; className?: string }) {
-  return (
-    <p className={`eyebrow flex items-center gap-3 ${className}`}>
-      {index && (
-        <>
-          <span className="font-display text-[17px] font-medium normal-case italic tracking-normal">{index}</span>
-          <span aria-hidden="true" className="h-px w-8 bg-current opacity-50" />
-        </>
-      )}
-      {text}
-    </p>
   );
 }

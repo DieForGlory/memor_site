@@ -31,7 +31,11 @@ export const getService = cache((lang: Lang, slug: string) =>
   get<ServiceDetail>(`/services/${encodeURIComponent(slug)}`, lang),
 );
 export const getSitemap = () =>
-  get<{ projects: { slug: string; updated_at: string | null }[]; services: string[]; realty?: number[] }>("/sitemap");
+  get<{
+    projects: { slug: string; updated_at: string | null; image: string }[];
+    services: { slug: string; image: string }[];
+    realty?: number[];
+  }>("/sitemap");
 
 // Квартиры из CRM: каталог одинаков на всех языках (названия комплексов ведёт отдел продаж)
 export const getRealty = cache(() => get<RealtyList>("/realty"));

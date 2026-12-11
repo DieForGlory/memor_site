@@ -6,8 +6,18 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 
 from .models import Setting
+from .schemas import SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, _clean_i18n, _seo_limit
 
 I18n = dict[str, str]
+
+# Страницы, у которых в админке можно задать свои заголовок и описание для поисковиков.
+# Главная берёт общие seo_title / seo_description.
+SEO_PAGES = ("projects", "services", "about", "contacts", "realty")
+
+
+class SeoText(BaseModel):
+    title: I18n = Field(default_factory=dict)
+    description: I18n = Field(default_factory=dict)
 
 
 class SiteSettings(BaseModel):
@@ -38,6 +48,9 @@ class SiteSettings(BaseModel):
     presentation_url: str = ""
     seo_title: I18n = Field(default_factory=dict)
     seo_description: I18n = Field(default_factory=dict)
+    seo_pages: dict[str, SeoText] = Field(default_factory=dict)
+    # Картинка для соцсетей и мессенджеров (Open Graph) — путь в media; меняется только загрузкой
+    seo_image: str = ""
 
 
 # Ссылка для href на сайте: только http(s) или путь от корня сайта — не javascript:, data: и т. п.
@@ -55,6 +68,24 @@ class SiteSettingsIn(SiteSettings):
     employees_count: int = Field(200, ge=0, le=1_000_000)
     # Адрес для mailto: на сайте; пусто — блок почты не показывается
     email: EmailStr | Literal[""] = ""
+
+    @field_validator("seo_pages", mode="before")
+    @classmethod
+    def _seo_pages(cls, v):
+        # Только известные страницы и только непустые переводы; длины — как у объектов и услуг
+        if not v:
+            return {}
+        if not isinstance(v, dict):
+            raise ValueError("Ожидается объект со страницами")
+        out = {}
+        for key, item in v.items():
+            if key not in SEO_PAGES or not isinstance(item, dict):
+                continue
+            title = _seo_limit(SEO_TITLE_MAX)(_clean_i18n(item.get("title")))
+            description = _seo_limit(SEO_DESCRIPTION_MAX)(_clean_i18n(item.get("description")))
+            if title or description:
+                out[key] = {"title": title, "description": description}
+        return out
 
     @field_validator("telegram_url", "instagram_url", "facebook_url", "youtube_url", "presentation_url")
     @classmethod
@@ -81,6 +112,9 @@ class IntegrationSettings(BaseModel):
     crm_catalog_enabled: bool = False
     yandex_metrika_id: str = ""
     google_analytics_id: str = ""
+    # Коды подтверждения прав на сайт: Google Search Console и Яндекс Вебмастер (мета-теги на всех страницах)
+    google_site_verification: str = ""
+    yandex_verification: str = ""
 
     @field_validator("crm_url")
     @classmethod

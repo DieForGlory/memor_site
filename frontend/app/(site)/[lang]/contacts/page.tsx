@@ -5,7 +5,8 @@ import { LeadForm } from "@/components/site/LeadForm";
 import { PageHeader } from "@/components/site/PageHeader";
 import { ProjectsMap } from "@/components/site/ProjectsMap";
 import { getSite } from "@/lib/api";
-import { getDict, href, LANGS, telHref } from "@/lib/i18n";
+import { getDict, href, telHref } from "@/lib/i18n";
+import { pageMeta, pageSeo } from "@/lib/seo";
 import type { Lang, ProjectCard } from "@/lib/types";
 
 type Props = { params: Promise<{ lang: Lang }> };
@@ -13,11 +14,10 @@ type Props = { params: Promise<{ lang: Lang }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang } = await params;
   const [site, t] = [await getSite(lang), getDict(lang)];
-  return {
-    title: t.contacts.title,
-    description: `${site.phones.join(", ")} · ${site.address}`,
-    alternates: { canonical: `/${lang}/contacts`, languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}/contacts`])) },
-  };
+  const seo = pageSeo(site, "contacts");
+  return pageMeta({ lang, path: "/contacts", site, title: t.contacts.title,
+                    description: `${site.phones.join(", ")} · ${site.address}`,
+                    seoTitle: seo.title, seoDescription: seo.description });
 }
 
 export default async function ContactsPage({ params }: Props) {

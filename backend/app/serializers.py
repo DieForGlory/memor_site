@@ -1,5 +1,5 @@
 """Сериализация для публичного API: переводимые поля отдаются строкой на нужном языке."""
-from .i18n import pick
+from .i18n import pick, pick_own
 from .images import media_url, thumb_of
 from .models import Advantage, City, Document, Equipment, HeroSlide, Project, ProjectPhoto, ProjectType, Service
 
@@ -79,6 +79,8 @@ def project_detail(p: Project, lang: str) -> dict:
         client=pick(p.client, lang),
         area_m2=p.area_m2,
         description=pick(p.description, lang),
+        seo_title=pick_own(p.seo_title, lang),
+        seo_description=pick_own(p.seo_description, lang),
         sector_label=pick(SECTOR_SINGLE.get(p.sector), lang),
         photos=[photo(ph, lang) for ph in p.photos],
         services=[service_card(s, lang) for s in p.services if s.is_published],

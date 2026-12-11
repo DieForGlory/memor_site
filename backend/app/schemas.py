@@ -39,6 +39,21 @@ def _require_ru(value: dict[str, str]) -> dict[str, str]:
     return value
 
 
+# SEO-тексты: поисковики показывают ~60 символов заголовка и ~160 описания (это лишь рекомендация —
+# сводка на главной админки подсветит длинные), а жёсткий предел — от вставки целой статьи в поле.
+SEO_TITLE_MAX = 200
+SEO_DESCRIPTION_MAX = 500
+
+
+def _seo_limit(limit: int):
+    def check(value: dict[str, str]) -> dict[str, str]:
+        for lang, text in value.items():
+            if len(text) > limit:
+                raise ValueError(f"{lang.upper()}: не длиннее {limit} символов (сейчас {len(text)})")
+        return value
+    return check
+
+
 Sector = Literal["state", "commercial"]
 Role = Literal["general", "contractor", "reconstruction"]
 Status = Literal["completed", "in_progress"]
@@ -65,12 +80,16 @@ class ProjectIn(BaseModel):
     year: int | None = Field(None, ge=1990, le=2100)
     area_m2: int | None = Field(None, ge=0, le=2_147_483_647)
     description: I18n = {}
+    seo_title: I18n = {}
+    seo_description: I18n = {}
     service_ids: list[DbId] = []
     is_featured: bool = False
     is_published: bool = True
     order: DbInt = 0
 
     _ru = field_validator("title")(_require_ru)
+    _seo_title = field_validator("seo_title")(_seo_limit(SEO_TITLE_MAX))
+    _seo_description = field_validator("seo_description")(_seo_limit(SEO_DESCRIPTION_MAX))
 
 
 class PhotoPatch(BaseModel):
@@ -88,10 +107,14 @@ class ServiceIn(BaseModel):
     short: I18n = {}
     description: I18n = {}
     icon: str = Field("", max_length=40)
+    seo_title: I18n = {}
+    seo_description: I18n = {}
     order: DbInt = 0
     is_published: bool = True
 
     _ru = field_validator("title")(_require_ru)
+    _seo_title = field_validator("seo_title")(_seo_limit(SEO_TITLE_MAX))
+    _seo_description = field_validator("seo_description")(_seo_limit(SEO_DESCRIPTION_MAX))
 
 
 class EquipmentIn(BaseModel):

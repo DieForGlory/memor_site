@@ -86,6 +86,9 @@ class Service(Base):
     image: Mapped[str] = mapped_column(String(255), default="")
     order: Mapped[int] = mapped_column(default=0)
     is_published: Mapped[bool] = mapped_column(default=True)
+    # SEO: свои заголовок и описание для поисковиков; пусто — сайт соберёт их из названия и текста
+    seo_title: Mapped[dict] = i18n_col()
+    seo_description: Mapped[dict] = i18n_col()
 
     projects: Mapped[list["Project"]] = relationship(secondary=project_services, back_populates="services")
 
@@ -121,6 +124,8 @@ class Project(Base):
     year: Mapped[int | None] = mapped_column(Integer)
     area_m2: Mapped[int | None] = mapped_column(Integer)
     description: Mapped[dict] = i18n_col()
+    seo_title: Mapped[dict] = i18n_col()
+    seo_description: Mapped[dict] = i18n_col()
     cover: Mapped[str] = mapped_column(String(255), default="")
     cover_thumb: Mapped[str] = mapped_column(String(255), default="")
     is_featured: Mapped[bool] = mapped_column(default=False)

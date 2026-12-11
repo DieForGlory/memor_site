@@ -3,11 +3,18 @@
 import { useEffect, useState } from "react";
 
 import { I18nField } from "@/components/admin/I18nField";
+import { ImageUpload } from "@/components/admin/ImageUpload";
 import { MapPicker } from "@/components/admin/MapPicker";
 import { Button, Card, Field, inputCls, Loading, PageTitle, useToast } from "@/components/admin/ui";
 import { api, type I18n } from "@/lib/admin-api";
 
-type Settings = Record<string, unknown> & { phones: string[]; lat: number | null; lng: number | null };
+type Settings = Record<string, unknown> & {
+  phones: string[];
+  lat: number | null;
+  lng: number | null;
+  seo_pages: Record<string, SeoText>;
+  seo_image_url: string;
+};
 
 const I18N_GROUPS: { title: string; fields: { key: string; label: string; multiline?: boolean; hint?: string }[] }[] = [
   {
@@ -36,13 +43,17 @@ const I18N_GROUPS: { title: string; fields: { key: string; label: string; multil
       { key: "requisites", label: "Реквизиты (в подвале)", multiline: true, hint: "Р/с, банк, МФО, ИНН — по желанию." },
     ],
   },
-  {
-    title: "SEO",
-    fields: [
-      { key: "seo_title", label: "Заголовок сайта для поисковиков" },
-      { key: "seo_description", label: "Описание для поисковиков", multiline: true },
-    ],
-  },
+];
+
+type SeoText = { title: I18n; description: I18n };
+
+// Страницы со своими SEO-текстами (backend: SEO_PAGES). Главная — общие заголовок и описание сайта.
+const SEO_PAGES: { key: string; label: string }[] = [
+  { key: "projects", label: "Объекты" },
+  { key: "services", label: "Услуги" },
+  { key: "about", label: "О компании" },
+  { key: "contacts", label: "Контакты" },
+  { key: "realty", label: "Квартиры" },
 ];
 
 export default function SettingsPage() {
@@ -114,6 +125,41 @@ export default function SettingsPage() {
             </div>
           </Card>
         ))}
+
+        <Card title="SEO: главная и соцсети">
+          <div className="space-y-5">
+            <I18nField label="Заголовок сайта для поисковиков" limit={60} value={(s.seo_title as I18n) ?? {}}
+                       onChange={(v) => set("seo_title", v)} hint="Заголовок главной; на остальных страницах — их название и бренд." />
+            <I18nField label="Описание для поисковиков" multiline rows={3} limit={160} value={(s.seo_description as I18n) ?? {}}
+                       onChange={(v) => set("seo_description", v)} hint="Описание главной и страниц без своего." />
+            <Field label="Картинка для соцсетей и мессенджеров"
+                   hint="Показывается при отправке ссылки на сайт в Telegram, WhatsApp, Facebook. Лучше 1200×630. У объектов и услуг — их фото.">
+              <ImageUpload endpoint="/api/admin/settings/site/seo-image" url={s.seo_image_url ?? ""} aspect="aspect-[1200/630]"
+                           onChange={(row) => setS((prev) => (prev ? { ...prev, seo_image: row.seo_image, seo_image_url: row.seo_image_url as string } : prev))} />
+            </Field>
+          </div>
+        </Card>
+
+        <Card title="SEO страниц">
+          <p className="mb-5 text-xs text-ink-400">
+            Необязательно. Заголовок выводится как есть, без названия компании. Пусто — автоматические тексты страницы.
+            Переводы не подставляются: для узбекской и английской версий заполните свои вкладки.
+          </p>
+          <div className="space-y-6">
+            {SEO_PAGES.map((pg) => {
+              const cur: SeoText = s.seo_pages?.[pg.key] ?? { title: {}, description: {} };
+              const setPage = (patch: Partial<SeoText>) => set("seo_pages", { ...(s.seo_pages ?? {}), [pg.key]: { ...cur, ...patch } });
+              return (
+                <div key={pg.key} className="space-y-3 border-t border-ink/10 pt-5 first:border-0 first:pt-0">
+                  <p className="text-sm font-semibold text-ink">{pg.label}</p>
+                  <I18nField label="Заголовок" limit={60} value={cur.title} onChange={(v) => setPage({ title: v })} />
+                  <I18nField label="Описание" multiline rows={2} limit={160} value={cur.description}
+                             onChange={(v) => setPage({ description: v })} />
+                </div>
+              );
+            })}
+          </div>
+        </Card>
 
         <Card title="Офис на карте">
           <MapPicker lat={s.lat} lng={s.lng} onChange={(lat, lng) => setS((prev) => (prev ? { ...prev, lat, lng } : prev))} />

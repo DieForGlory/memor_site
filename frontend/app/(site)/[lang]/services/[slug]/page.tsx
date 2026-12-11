@@ -6,22 +6,17 @@ import { LeadSection } from "@/components/site/LeadSection";
 import { PageHeader, SectionHeading } from "@/components/site/PageHeader";
 import { ProjectCard } from "@/components/site/ProjectCard";
 import { getService, getSite } from "@/lib/api";
-import { getDict, href, LANGS } from "@/lib/i18n";
+import { getDict, href } from "@/lib/i18n";
+import { pageMeta } from "@/lib/seo";
 import type { Lang } from "@/lib/types";
 
 type Props = { params: Promise<{ lang: Lang; slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
-  const s = await getService(lang, slug);
-  return {
-    title: s.title,
-    description: s.short,
-    alternates: {
-      canonical: `/${lang}/services/${s.slug}`,
-      languages: Object.fromEntries(LANGS.map((l) => [l, `/${l}/services/${s.slug}`])),
-    },
-  };
+  const [site, s] = await Promise.all([getSite(lang), getService(lang, slug)]);
+  return pageMeta({ lang, path: `/services/${s.slug}`, site, title: s.title, description: s.short || s.description,
+                    image: s.image, seoTitle: s.seo_title, seoDescription: s.seo_description });
 }
 
 export default async function ServicePage({ params }: Props) {
