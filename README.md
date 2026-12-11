@@ -138,6 +138,14 @@ server {
 }
 ```
 
+### Текущий сервер (Eskiz)
+
+Сайт: VPS 189.74.101.66, файлы для него — в `deploy/` (systemd, nginx, бэкап, `update.sh`). CRM: VPS 189.74.101.65.
+Eskiz не пропускает трафик между VPS по публичным адресам, поэтому они связаны приватной сетью
+`memor-net` (VXLAN, панель VMmanager → Virtual networks): сайт — 10.10.0.2, CRM — 10.10.0.3.
+На сервере сайта в `/etc/hosts` стоит `10.10.0.3 crm.memor-crm.uz` (адрес и сертификат CRM прежние),
+а в `backend/.env` — `INTEGRATIONS_ALLOWED_HOSTS=crm.memor-crm.uz`. При переезде CRM поменяйте обе строки.
+
 Подложка карт — тайлы OpenStreetMap. Для сайта с заметной посещаемостью лучше подключить
 провайдера тайлов с ключом: URL задаётся в `components/site/ProjectsMap.tsx` и `components/admin/MapPicker.tsx`.
 
